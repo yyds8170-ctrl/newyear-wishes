@@ -267,12 +267,12 @@ button { background: none; border: 0; cursor: pointer; }
 .scene.is-active { opacity: 1; transform: none; visibility: visible; }
 
 /* ───────── 第一幕：杂志封面式首屏 ───────── */
-.proposal-scene { justify-content: center; align-items: center; padding: 82px clamp(18px, 5vw, 72px) 46px; }
+.proposal-scene { --beat: 0; justify-content: center; align-items: center; padding: 82px clamp(18px, 5vw, 72px) 46px; }
 .hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); align-items: center; gap: clamp(8px, 3vw, 44px); width: min(1260px, 100%); }
 .hero-copy { position: relative; text-align: left; padding-left: clamp(0px, 2vw, 28px); }
 .script-lead { font-family: var(--font-script); font-size: clamp(46px, 6vw, 86px); line-height: .9; color: var(--accent); opacity: .82; transform: rotate(-4.5deg); transform-origin: left bottom; margin-bottom: -6px; letter-spacing: .01em; }
 .script-tag { font-family: var(--font-latin); font-size: clamp(11px, 1.2vw, 13px); letter-spacing: .32em; text-transform: uppercase; color: var(--accent); text-indent: .32em; margin-top: 14px; }
-.main-question { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.3rem, 5.2vw, 4.35rem); letter-spacing: -.01em; line-height: 1.1; margin: 12px 0 14px; color: var(--ink); text-wrap: balance; text-shadow: 0 1px 0 #ffffffe0; }
+.main-question { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.3rem, 5.2vw, 4.35rem); letter-spacing: -.01em; line-height: 1.1; margin: 12px 0 14px; color: var(--ink); text-wrap: balance; text-shadow: 0 1px 0 #ffffffe0, 0 0 calc(var(--beat, 0) * 16px) var(--accent-2); }
 .main-sub { font-size: clamp(13px, 1.5vw, 15.5px); letter-spacing: .05em; color: var(--ink-2); max-width: 30em; }
 .hero-actions { margin-top: clamp(22px, 4vh, 40px); }
 
@@ -327,7 +327,7 @@ button { background: none; border: 0; cursor: pointer; }
 .glass-fallback { display: none; position: absolute; inset: 8% 8% 18% 8%; align-items: center; justify-content: center; }
 .glass-fallback.is-on { display: flex; }
 .glass-fallback svg { width: 78%; height: auto; filter: drop-shadow(0 16px 30px var(--shadow)); }
-.hero-letter { position: absolute; width: 52%; right: -2%; bottom: -3%; transform: rotate(5deg); filter: drop-shadow(0 22px 26px var(--shadow)); animation: letter-sway 6.4s ease-in-out infinite; }
+.hero-letter { position: absolute; width: 52%; right: -2%; bottom: -3%; transform: rotate(5deg); filter: drop-shadow(0 22px 26px var(--shadow)) drop-shadow(0 0 calc(var(--beat, 0) * 12px) var(--accent-2)); animation: letter-sway 6.4s ease-in-out infinite; }
 @keyframes letter-sway { 0%, 100% { transform: rotate(4deg) translateY(0); } 50% { transform: rotate(6.5deg) translateY(-6px); } }
 
 .hero-foot { position: absolute; left: clamp(18px, 5vw, 72px); right: clamp(18px, 5vw, 72px); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-latin); font-size: 11.5px; letter-spacing: .26em; text-transform: uppercase; color: var(--ink-3); }
@@ -1831,11 +1831,13 @@ textarea.field-ctrl { min-height: 88px; resize: vertical; line-height: 1.65; }
     if (state.isChargingHeart) {
       state.heartCharge = Math.min(1, state.heartCharge + dt * 1.15);
       // 蓄力时将周围部分樱花瓣吸向中心营造聚能氛围
-      const cx = state.vw * 0.5, cy = state.vh * 0.46;
-      for (let i = 0; i < petals.length; i += 2) {
-        const pt = petals[i];
-        pt.vx += (cx - pt.x) * 0.0028 * step;
-        pt.vy += (cy - pt.y) * 0.0028 * step;
+      if (state.stage !== 'proposal') {
+        const cx = state.vw * 0.5, cy = state.vh * 0.46;
+        for (let i = 0; i < petals.length; i += 2) {
+          const pt = petals[i];
+          pt.vx += (cx - pt.x) * 0.0028 * step;
+          pt.vy += (cy - pt.y) * 0.0028 * step;
+        }
       }
     }
 
@@ -1952,7 +1954,7 @@ textarea.field-ctrl { min-height: 88px; resize: vertical; line-height: 1.65; }
       p.lx = p.x; p.ly = p.y;
     }
 
-    if (state.heartCharge > 0.05) {
+    if (state.heartCharge > 0.05 && state.stage !== 'proposal') {
       ctx.globalAlpha = state.heartCharge * 0.85;
       ctx.strokeStyle = theme().soft;
       ctx.lineWidth = 2;
@@ -3449,175 +3451,457 @@ textarea.field-ctrl { min-height: 88px; resize: vertical; line-height: 1.65; }
   }
 
 
+  // 首屏「星愿粒子心」：轮廓层 + 星云内芯 + 主星芒；心跳错峰、入场汇聚、指针涟漪、拖尾星屑、长按螺旋蓄力、松手心形星雨
   class GlassHeart {
     constructor() {
       this.canvas = document.getElementById('glass-heart');
       this.fallback = document.getElementById('glass-fallback');
-      this.gl = null; this.ok = false; this.u = {};
-      this.mx = 0; this.my = 0; this.tx = 0; this.ty = 0;
+      this.scene = document.getElementById('scene-proposal');
+      this.ctx = null; this.ok = false;
+      this.ps = []; this.motes = []; this.rings = []; this.trail = []; this.streaks = []; this.dust = [];
+      this.sprites = new Map();
+      this.t0 = -1; this.wasBurst = false; this.lastBeat = -1; this.prevPx = 0; this.prevPy = 0; this.trailAcc = 0;
+      this.lx = 0; this.ly = 0; this.tx = 0; this.ty = 0;
+      this.tapT = 0; this.chargeSm = 0; this.press = null;
+      this.pt = { x: 0, y: 0, on: false };
+      this.reduce = false;
+      try { this.reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
       if (!this.canvas) return;
-      this.init();
+      try { this.ctx = this.canvas.getContext('2d'); } catch (e) { this.ctx = null; }
+      if (!this.ctx) { this.fail(); return; }
+      this.ok = true;
+      this.build();
+      this.bind();
     }
-    init() {
+    pal() {
+      const k = themeKey();
+      if (k === 'soda') return { top: ['#d9c8fb', '#c3a9f5'], mid: ['#a07ce0', '#8660d2'], deep: ['#6a44b8', '#51308f'], gold: '#f0cf9c', halo: '160, 126, 238' };
+      if (k === 'latte') return { top: ['#f3cdb6', '#e6b197'], mid: ['#d28165', '#bd654b'], deep: ['#9c4634', '#7f3324'], gold: '#efc486', halo: '208, 130, 100' };
+      if (k === 'night') return { top: ['#fbeed2', '#eccf9b'], mid: ['#dcb67c', '#c2985c'], deep: ['#8aa6cf', '#6f8bb8'], gold: '#f0d6a8', halo: '226, 192, 141' };
+      return { top: ['#ff9bbc', '#ff82a6'], mid: ['#ec4a78', '#d93566'], deep: ['#b82355', '#961a43'], gold: '#f0b76e', halo: '255, 140, 176' };
+    }
+    build() {
+      const N = window.innerWidth < 560 ? 640 : 1500;
+      const rnd = Math.random;
+      this.ps = [];
+      for (let i = 0; i < N; i++) {
+        const edge = i < N * 0.44;
+        const th = rnd() * 6.28318;
+        const sx = Math.pow(Math.sin(th), 3);
+        const sy = (13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th)) / 16;
+        const k = edge ? 0.978 + Math.pow(rnd(), 1.4) * 0.038 : Math.sqrt(rnd()) * 0.94;
+        const x = sx * k;
+        const y = -0.16 + (sy + 0.16) * k;
+        const rr = Math.min(1, Math.hypot(x, (y + 0.02) / 0.94));
+        const dome = Math.sqrt(Math.max(0, 1 - rr * rr)) * 0.62;
+        const z = (edge ? 0.10 + rnd() * 0.22 : (rnd() * 2 - 1) * dome) + (rnd() - 0.5) * 0.08;
+        const topness = Math.max(0, Math.min(1, (y + 0.9) / 1.8));
+        const r = rnd();
+        let ci = 3, v = (rnd() * 2) | 0;
+        if (r < 0.045) ci = 5;
+        else if (topness > 0.62) ci = rnd() < 0.55 ? 0 : 1;
+        else if (topness > 0.28) ci = rnd() < 0.55 ? 2 : 3;
+        else ci = rnd() < 0.55 ? 4 : 3;
+        this.ps.push({
+          x: x, y: y, z: z, ci: ci, v: v,
+          size: edge ? 1.05 + rnd() * 0.95 : 0.7 + rnd() * 0.85,
+          a: edge ? 0.82 + rnd() * 0.18 : 0.60 + rnd() * 0.30,
+          ph: rnd() * 6.28318, sp: 1.3 + rnd() * 2.4,
+          star: false,
+          delay: (0.9 - (y + 0.9)) * 0.055,
+          dx: 0, dy: 0, dvx: 0, dvy: 0
+        });
+      }
+      // 6–8 颗主星：单独挑出来放在轮廓要冲，更亮带星芒
+      const heroSpots = [[-0.44, 0.36], [0.46, 0.34], [0.0, -0.62], [-0.78, 0.06], [0.78, 0.04], [0.0, 0.30], [-0.30, -0.20], [0.32, -0.18]];
+      for (let h = 0; h < heroSpots.length; h++) {
+        const p = this.ps[(h * 61 + 7) % this.ps.length];
+        p.x = heroSpots[h][0]; p.y = heroSpots[h][1]; p.z = 0.5;
+        p.star = true; p.size = 2.0 + (h % 3) * 0.35;
+        p.ci = h % 2 ? 0 : 1; p.a = 0.95; p.ph = h * 0.9;
+      }
+      this.motes = [];
+      for (let i = 0; i < 24; i++) {
+        this.motes.push({
+          a: rnd() * 6.28318, r: 1.06 + rnd() * 0.34,
+          sp: (rnd() < 0.5 ? -1 : 1) * (0.07 + rnd() * 0.16),
+          ph: rnd() * 6.28318, s: 0.6 + rnd() * 1.1, ci: (rnd() * 4) | 0
+        });
+      }
+      this.rings = []; this.trail = []; this.streaks = []; this.dust = [];
+    }
+    bind() {
       const c = this.canvas;
-      let gl = null;
-      try {
-        gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false })
-          || c.getContext('experimental-webgl', { alpha: true });
-      } catch (e) {}
-      if (!gl) { this.fail(); return; }
-      const vs = 'attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }';
-      const fs = [
-        '#ifdef GL_FRAGMENT_PRECISION_HIGH',
-        'precision highp float;',
-        '#else',
-        'precision mediump float;',
-        '#endif',
-        'uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse;',
-        'float dot2(vec2 v){ return dot(v, v); }',
-        'float sdHeart(vec2 p) {',
-        '  p.x = abs(p.x);',
-        '  if (p.y + p.x > 1.0) return sqrt(dot2(p - vec2(0.25, 0.75))) - 0.35355339;',
-        '  return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);',
-        '}',
-        'float smax(float a, float b, float k) {',
-        '  float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);',
-        '  return mix(b, a, h) + k * h * (1.0 - h);',
-        '}',
-        'float map(vec3 p) {',
-        '  float k = 1.02 + 0.02 * sin(uTime * 1.5);',
-        '  vec3 q = p * k;',
-        '  q.y += 0.52;',
-        '  float d2 = sdHeart(q.xy * 0.86) / 0.86;',
-        '  float r = length(vec2(q.x * 0.92, (q.y - 0.52) * 1.08));',
-        '  float dome = 0.42 * sqrt(max(0.0, 1.0 - r * r / 1.05));',
-        '  return smax(d2, abs(q.z) - dome, 0.10) * 0.78;',
-        '}',
-        'vec3 calcNormal(vec3 p) {',
-        '  vec2 e = vec2(0.004, 0.0);',
-        '  return normalize(vec3(',
-        '    map(p + e.xyy) - map(p - e.xyy),',
-        '    map(p + e.yxy) - map(p - e.yxy),',
-        '    map(p + e.yyx) - map(p - e.yyx)));',
-        '}',
-        'void main() {',
-        '  vec2 p = (gl_FragCoord.xy * 2.0 - uRes) / min(uRes.x, uRes.y);',
-        '  vec3 ro = vec3(uMouse.x * 0.45, 0.10 + uMouse.y * 0.24, 2.7);',
-        '  vec3 ta = vec3(0.0, -0.02, 0.0);',
-        '  vec3 ww = normalize(ta - ro);',
-        '  vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));',
-        '  vec3 vv = cross(uu, ww);',
-        '  vec3 rd = normalize(p.x * uu + p.y * vv + 2.0 * ww);',
-        '  vec4 col = vec4(0.0);',
-        '  float ty = (-0.74 - ro.y) / rd.y;',
-        '  if (ty > 0.0) {',
-        '    vec3 fpos = ro + rd * ty;',
-        '    float e = length(vec2(fpos.x * 0.78, (fpos.z + 0.02) * 2.2));',
-        '    float sh = smoothstep(0.52, 0.0, e);',
-        '    sh = pow(sh, 1.9) * 0.24;',
-        '    col = vec4(vec3(0.50, 0.18, 0.25) * sh, sh);',
-        '  }',
-        '  float t = 0.0; float minD = 1e5; bool hit = false;',
-        '  for (int i = 0; i < 64; i++) {',
-        '    float d = map(ro + rd * t);',
-        '    if (d < 0.0014) { hit = true; break; }',
-        '    if (d < minD) minD = d;',
-        '    t += d * 0.82;',
-        '    if (t > 5.0) break;',
-        '  }',
-        '  if (hit) {',
-        '    vec3 pos = ro + rd * t;',
-        '    vec3 n = calcNormal(pos);',
-        '    vec3 v = normalize(ro - pos);',
-        '    float nv = clamp(dot(n, v), 0.0, 1.0);',
-        '    float fre = pow(1.0 - nv, 2.6);',
-        '    vec3 deep = vec3(0.55, 0.10, 0.23);',
-        '    vec3 rose = vec3(0.96, 0.39, 0.54);',
-        '    vec3 blush = vec3(1.0, 0.74, 0.80);',
-        '    vec3 body = mix(rose, blush, smoothstep(-0.10, 0.60, pos.y));',
-        '    body = mix(body, deep, fre * 0.85);',
-        '    vec3 l1 = normalize(vec3(-0.62, 0.74, 0.62));',
-        '    float dif = clamp(dot(n, l1), 0.0, 1.0);',
-        '    vec3 l3 = normalize(vec3(0.74, 0.0, 0.68));',
-        '    float fil = clamp(dot(n, l3) * 0.5 + 0.5, 0.0, 1.0);',
-        '    vec3 c = body * (0.62 + 0.44 * dif + 0.32 * fil);',
-        '    float sub = smoothstep(0.06, -0.62, pos.y) * (0.22 + 0.32 * (1.0 - nv));',
-        '    c += vec3(1.0, 0.58, 0.63) * sub * 0.34;',
-        '    vec3 h1 = normalize(l1 + v);',
-        '    float sp = clamp(dot(n, h1), 0.0, 1.0);',
-        '    c += vec3(1.0, 0.96, 0.96) * pow(sp, 46.0) * 0.42;',
-        '    c += vec3(1.0) * pow(sp, 640.0) * 3.0;',
-        '    float rim = pow(1.0 - nv, 4.2) * clamp(dot(n, l3) + 0.3, 0.0, 1.0);',
-        '    c += vec3(1.0, 0.88, 0.88) * rim * 0.46;',
-        '    c = 1.0 - exp(-c * 1.45);',
-        '    float alpha = 0.985;',
-        '    col = vec4(c * alpha, alpha);',
-        '  }',
-        '  if (minD < 0.9) {',
-        '    float g = exp(-minD * 30.0) * 0.26;',
-        '    col.rgb += vec3(1.0, 0.62, 0.70) * g * (1.0 - col.a);',
-        '    col.a = min(1.0, col.a + g * 0.7);',
-        '  }',
-        '  gl_FragColor = col;',
-        '}'
-      ].join('\n');
-      const compile = (type, src) => {
-        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-        return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
-      };
-      const v = compile(gl.VERTEX_SHADER, vs), f = compile(gl.FRAGMENT_SHADER, fs);
-      if (!v || !f) { this.fail(); return; }
-      const prog = gl.createProgram(); gl.attachShader(prog, v); gl.attachShader(prog, f); gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { this.fail(); return; }
-      gl.useProgram(prog);
-      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(prog, 'aPos');
-      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      this.u = {
-        res: gl.getUniformLocation(prog, 'uRes'),
-        time: gl.getUniformLocation(prog, 'uTime'),
-        mouse: gl.getUniformLocation(prog, 'uMouse')
-      };
-      gl.clearColor(0, 0, 0, 0);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.gl = gl; this.ok = true;
-      window.addEventListener('pointermove', (e) => {
-        const r = this.canvas.getBoundingClientRect();
-        if (!r.width) return;
-        this.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
-        this.ty = Math.max(-1, Math.min(1, 1 - ((e.clientY - r.top) / r.height) * 2));
-      }, { passive: true });
-      this.canvas.addEventListener('click', () => {
+      const local = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
+      c.addEventListener('pointerdown', (e) => {
         if (state.stage !== 'proposal') return;
+        e.preventDefault();
         audio.unlock();
-        triggerHeartSupernova(state.vw * 0.5, state.vh * 0.46, 0.9);
+        try { if (c.setPointerCapture) c.setPointerCapture(e.pointerId); } catch (err) {}
+        const q = local(e);
+        this.pt.x = q.x; this.pt.y = q.y; this.pt.on = true;
+        this.prevPx = q.x; this.prevPy = q.y;
+        this.press = { id: e.pointerId, t0: performance.now(), x0: e.clientX, y0: e.clientY, charging: false, cancel: false };
       });
+      c.addEventListener('pointermove', (e) => {
+        const q = local(e);
+        if (!q.w) return;
+        this.tx = Math.max(-1, Math.min(1, (q.x / q.w) * 2 - 1));
+        this.ty = Math.max(-1, Math.min(1, 1 - (q.y / q.h) * 2));
+        this.pt.x = q.x; this.pt.y = q.y; this.pt.on = true;
+        if (state.stage === 'proposal') {
+          const dxT = q.x - this.prevPx, dyT = q.y - this.prevPy;
+          this.trailAcc += Math.hypot(dxT, dyT);
+          if (this.trailAcc > 9 && this.trail.length < 90) {
+            this.trailAcc = 0;
+            this.trail.push({
+              x: q.x + (Math.random() - 0.5) * 8, y: q.y + (Math.random() - 0.5) * 8,
+              vx: dxT * 0.03 + (Math.random() - 0.5) * 0.5, vy: dyT * 0.03 + (Math.random() - 0.5) * 0.5 - 0.12,
+              life: 1, size: 0.9 + Math.random() * 1.5, ci: (Math.random() * 6) | 0
+            });
+          }
+        }
+        this.prevPx = q.x; this.prevPy = q.y;
+        if (this.press && this.press.charging && Math.hypot(e.clientX - this.press.x0, e.clientY - this.press.y0) > 30) {
+          state.isChargingHeart = false; state.heartCharge = 0;
+          this.press.charging = false; this.press.cancel = true;
+        }
+      });
+      c.addEventListener('pointerleave', () => { this.pt.on = false; });
+      const end = (e) => {
+        if (!this.press) return;
+        const pr = this.press;
+        if (pr.id !== e.pointerId) return;
+        this.press = null;
+        const r = c.getBoundingClientRect();
+        const moved = Math.hypot((e.clientX || pr.x0) - pr.x0, (e.clientY || pr.y0) - pr.y0);
+        if (pr.charging) {
+          state.isChargingHeart = false;
+          const charge = state.heartCharge || 0;
+          state.heartCharge = 0;
+          if (!pr.cancel && state.stage === 'proposal') {
+            triggerHeartSupernova(r.left + r.width * 0.5, r.top + r.height * 0.48, 1 + charge * 0.95);
+          }
+        } else if (!pr.cancel && performance.now() - pr.t0 < 320 && moved < 16 && state.stage === 'proposal') {
+          this.tapT = 0.46;
+          this.rings.push({ x: r.width * 0.5, y: r.height * 0.48, r0: 18, r1: Math.min(r.width, r.height) * 0.48, t0: performance.now(), dur: 620, lw: 2.0, col: this.pal().mid[0], heart: false });
+          audio.unlock();
+        }
+      };
+      c.addEventListener('pointerup', end);
+      c.addEventListener('pointercancel', end);
     }
     fail() {
       this.ok = false;
       if (this.canvas) this.canvas.style.display = 'none';
       if (this.fallback) this.fallback.classList.add('is-on');
     }
-    resize() {
-      const c = this.canvas;
-      const r = c.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
-      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    sprite(color) {
+      let s = this.sprites.get(color);
+      if (s) return s;
+      s = document.createElement('canvas'); s.width = 32; s.height = 32;
+      const g = s.getContext('2d');
+      const rg = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      rg.addColorStop(0, color);
+      rg.addColorStop(0.48, color);
+      rg.addColorStop(0.78, color + '66');
+      rg.addColorStop(1, color + '00');
+      g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
+      this.sprites.set(color, s);
+      return s;
+    }
+    haloSprite(rgb) {
+      let s = this.haloCache && this.haloCache.get(rgb);
+      if (s) return s;
+      if (!this.haloCache) this.haloCache = new Map();
+      s = document.createElement('canvas'); s.width = 256; s.height = 256;
+      const g = s.getContext('2d');
+      const rg = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+      rg.addColorStop(0, 'rgba(' + rgb + ', 0.22)');
+      rg.addColorStop(0.5, 'rgba(' + rgb + ', 0.092)');
+      rg.addColorStop(1, 'rgba(' + rgb + ', 0)');
+      g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+      this.haloCache.set(rgb, s);
+      return s;
+    }
+    colOf(ci, pal, v) {
+      if (ci === 0) return pal.top[0];
+      if (ci === 1) return pal.top[1];
+      if (ci === 2) return pal.mid[0];
+      if (ci === 3) return pal.mid[1];
+      if (ci === 4) return pal.deep[v & 1];
+      return pal.gold;
+    }
+    spawnBurst(pal, cx, cy, S) {
+      const rnd = Math.random;
+      const nowMs = performance.now();
+      this.rings.push({ t0: nowMs, dur: 900, r0: S * 1.0, r1: S * 1.5, lw: 2.4, col: pal.mid[0], heart: true });
+      this.rings.push({ t0: nowMs + 130, dur: 820, r0: S * 1.0, r1: S * 1.28, lw: 1.5, col: pal.top[1], heart: true });
+      for (let i = 0; i < this.ps.length; i++) {
+        const p = this.ps[i];
+        const rx = p.x, ry = p.y + 0.05;
+        const rl = Math.hypot(rx, ry) || 1;
+        const f = 2.2 + rnd() * 3.2;
+        p.dvx += (rx / rl) * f; p.dvy += (ry / rl) * f;
+      }
+      const sn = 3 + ((rnd() * 3) | 0);
+      for (let i = 0; i < sn; i++) {
+        const dir = i % 2 ? 1 : -1;
+        const sp = 300 + rnd() * 190;
+        this.streaks.push({
+          x: cx + dir * S * (0.1 + rnd() * 0.4), y: cy - S * (0.05 + rnd() * 0.4),
+          vx: dir * (0.4 + rnd() * 0.45) * sp, vy: -(0.45 + rnd() * 0.4) * sp,
+          g: 130, life: 0.7 + rnd() * 0.2, w: 1.6 + rnd() * 0.8, size: 2.0 + rnd() * 1.2,
+          col: i % 2 ? pal.gold : pal.mid[0]
+        });
+      }
+      for (let i = 0; i < 34; i++) {
+        const an = rnd() * 6.28318, rr = Math.sqrt(rnd()) * S * 0.55;
+        this.dust.push({
+          x: cx + Math.cos(an) * rr * 0.9, y: cy + Math.sin(an) * rr,
+          vx: (rnd() - 0.5) * 0.9, vy: -0.25 - rnd() * 0.75, g: 0.003 + rnd() * 0.003,
+          life: 1, decay: 0.010 + rnd() * 0.010, size: 1.0 + rnd() * 1.5, ph: rnd() * 6.28,
+          ci: (rnd() * 6) | 0
+        });
+      }
     }
     frame(now) {
       if (!this.ok) return;
-      const gl = this.gl, c = this.canvas;
+      const c = this.canvas, ctx = this.ctx;
       if (!c.offsetWidth) return;
-      this.resize();
-      this.mx += (this.tx - this.mx) * 0.05; this.my += (this.ty - this.my) * 0.05;
-      gl.viewport(0, 0, c.width, c.height);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(this.u.res, c.width, c.height);
-      gl.uniform1f(this.u.time, now * 0.001);
-      gl.uniform2f(this.u.mouse, this.mx, this.my);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const w = c.offsetWidth, h = c.offsetHeight;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      }
+      if (this.t0 < 0) this.t0 = now;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const t = this.reduce ? 7.3 : now * 0.001;
+      const since = now - this.t0;
+      this.lx += (this.tx - this.lx) * 0.055;
+      this.ly += (this.ty - this.ly) * 0.055;
+      const pal = this.pal();
+      const cx = w * 0.5, cy = h * 0.415;
+      const S = Math.min(w, h) * 0.32;
+      const chargeT = state.stage === 'proposal' ? Math.min(1, state.heartCharge || 0) : 0;
+      this.chargeSm += (chargeT - this.chargeSm) * 0.12;
+      const charge = this.chargeSm;
+      const burst = state.heartSupernovaT || 0;
+      const burstOn = burst > 0;
+      if (burstOn && !this.wasBurst) this.spawnBurst(pal, cx, cy, S);
+      this.wasBurst = burstOn;
+
+      if (this.press && !this.press.charging && !this.press.cancel && performance.now() - this.press.t0 > 300) {
+        this.press.charging = true;
+        state.isChargingHeart = true;
+        state.heartCharge = 0.08;
+      }
+
+      const INTRO = 1350;
+      const intro = this.reduce ? 1 : Math.max(0, Math.min(1, since / INTRO));
+      const eIn = intro < 1 ? 1 - Math.pow(1 - intro, 3) : 1;
+      const BEAT = 1.12;
+      const pulseAt = (tt) => {
+        const bt = (((tt % BEAT) + BEAT) % BEAT) / BEAT;
+        return 0.046 * Math.exp(-Math.pow((bt - 0.10) / 0.055, 2)) + 0.028 * Math.exp(-Math.pow((bt - 0.29) / 0.07, 2));
+      };
+      const anim = this.reduce ? 0 : 1;
+      const beatRaw = pulseAt(t - 0.10) * anim;
+      if (this.scene && anim && Math.abs(beatRaw - this.lastBeat) > 0.004) {
+        this.lastBeat = beatRaw;
+        this.scene.style.setProperty('--beat', (beatRaw / 0.05).toFixed(2));
+      }
+      this.tapT = Math.max(0, this.tapT - 0.016);
+      const quiver = this.tapT > 0 ? Math.sin(this.tapT * 52) * this.tapT * 0.035 : 0;
+      const scale = S * (1 + beatRaw * (1 - charge * 0.4)) * (1 - charge * 0.20);
+      const rotY = (anim ? Math.sin(t * 0.55) * 0.32 : 0) + this.lx * 0.42 + quiver;
+      const rotX = 0.14 + this.ly * 0.2;
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY), cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const px = this.pt.x, py = this.pt.y;
+
+      // 背后柔光晕
+      ctx.globalCompositeOperation = 'source-over';
+      const ha = (0.22 + charge * 0.22 + Math.min(0.22, burst * 0.2)) * (0.35 + 0.65 * eIn);
+      const hr = S * (1.35 - charge * 0.45);
+      const haloS = this.haloSprite(pal.halo);
+      ctx.globalAlpha = Math.min(1, ha / 0.22);
+      ctx.drawImage(haloS, cx - hr, cy - hr, hr * 2, hr * 2);
+      ctx.globalAlpha = 1;
+
+      // 蓄力光环
+      if (charge > 0.05) {
+        const rr2 = S * (0.66 - charge * 0.30) * (1 + beatRaw * 0.9);
+        ctx.strokeStyle = pal.mid[0];
+        ctx.globalAlpha = Math.min(0.8, charge * 0.8);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(cx, cy, rr2, rr2 * 0.92, 0, 0, 6.28318); ctx.stroke();
+        ctx.globalAlpha = Math.min(0.45, charge * 0.55);
+        ctx.beginPath(); ctx.ellipse(cx, cy, rr2 * 1.2, rr2 * 1.1, 0, 0, 6.28318); ctx.stroke();
+      }
+
+      // 左瓣一抹高光，给星尘一点果冻光泽
+      if (eIn > 0.6) {
+        const gx0 = cx - S * 0.36, gy0 = cy - S * 0.38, gr0 = S * 0.46;
+        const gl = ctx.createRadialGradient(gx0, gy0, 0, gx0, gy0, gr0);
+        gl.addColorStop(0, 'rgba(255, 255, 255, ' + (0.30 * eIn).toFixed(3) + ')');
+        gl.addColorStop(0.55, 'rgba(255, 240, 244, ' + (0.10 * eIn).toFixed(3) + ')');
+        gl.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = gl;
+        ctx.beginPath(); ctx.arc(gx0, gy0, gr0, 0, 6.28318); ctx.fill();
+        const gcr = S * 0.78;
+        const cg = ctx.createRadialGradient(cx, cy - S * 0.02, 0, cx, cy - S * 0.02, gcr);
+        cg.addColorStop(0, 'rgba(255, 214, 226, ' + (0.28 * eIn).toFixed(3) + ')');
+        cg.addColorStop(0.6, 'rgba(255, 190, 210, ' + (0.09 * eIn).toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(255, 190, 210, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(cx, cy - S * 0.02, gcr, 0, 6.28318); ctx.fill();
+      }
+
+      // 粒子
+      const R = S * 0.55;
+      const springK = 0.085 * (1 - charge * 0.5);
+      for (let i = 0; i < this.ps.length; i++) {
+        const p = this.ps[i];
+        const x1 = p.x * cosY + p.z * sinY;
+        const z1 = -p.x * sinY + p.z * cosY;
+        const y2 = p.y * cosX - z1 * sinX;
+        const z2 = p.y * sinX + z1 * cosX;
+        const persp = 1 / (1 - z2 * 0.30);
+        const pb = 1 + pulseAt(t - p.delay) * anim;
+        const tx = cx + x1 * scale * pb * persp;
+        const ty = cy - y2 * scale * pb * persp - S * 0.03;
+        const ax0 = tx + p.dx, ay0 = ty + p.dy;
+        if (this.pt.on && state.stage === 'proposal') {
+          const ddx = ax0 - px, ddy = ay0 - py;
+          const d2 = ddx * ddx + ddy * ddy;
+          if (d2 < R * R && d2 > 0.01) {
+            const d = Math.sqrt(d2);
+            const f = (1 - d / R) * 1.9;
+            p.dvx += (ddx / d) * f; p.dvy += (ddy / d) * f;
+          }
+        }
+        p.dvx += -p.dx * springK; p.dvy += -p.dy * springK;
+        if (charge > 0.02) {
+          const rx = ax0 - cx, ry = ay0 - cy;
+          const rl = Math.hypot(rx, ry) || 1;
+          const inw = 0.55 * charge, tang = 0.9 * charge * Math.sin(t * 2.2 + p.ph);
+          p.dvx += (-rx / rl) * inw + (-ry / rl) * tang;
+          p.dvy += (-ry / rl) * inw + (rx / rl) * tang;
+        }
+        p.dvx *= 0.88; p.dvy *= 0.88;
+        p.dx += p.dvx; p.dy += p.dvy;
+        let fx = tx + p.dx, fy = ty + p.dy;
+        if (eIn < 1) {
+          const ang = p.ph * 1.7;
+          const rad = Math.max(w, h) * (0.62 + (p.ph % 1) * 0.38);
+          const sx0 = cx + Math.cos(ang) * rad, sy0 = cy + Math.sin(ang) * rad * 0.8;
+          fx = sx0 + (fx - sx0) * eIn;
+          fy = sy0 + (fy - sy0) * eIn;
+        }
+        const tw = this.reduce ? 1 : 0.72 + 0.28 * Math.sin(t * p.sp + p.ph);
+        const depth = 0.62 + 0.38 * Math.min(1, Math.max(0, (z2 + 0.75) / 1.4));
+        const al = Math.min(1, p.a * tw * depth * (0.82 + charge * 0.28) * (0.25 + 0.75 * eIn));
+        const sz = p.size * (2.15 + z2 * 0.5) * persp * (1 + charge * 0.55) * (0.6 + 0.4 * eIn);
+        ctx.globalAlpha = al;
+        ctx.drawImage(this.sprite(this.colOf(p.ci, pal, p.v)), fx - sz, fy - sz, sz * 2, sz * 2);
+        if (p.star) {
+          const stw = this.reduce ? 0.8 : 0.35 + 0.65 * Math.abs(Math.sin(t * 1.25 + p.ph));
+          ctx.globalAlpha = Math.min(1, al * stw * 1.25);
+          ctx.strokeStyle = '#fffafc';
+          ctx.lineWidth = 1.25;
+          const l = sz * (2.9 + 1.7 * stw) * (0.7 + 0.3 * eIn);
+          ctx.beginPath();
+          ctx.moveTo(fx - l, fy); ctx.lineTo(fx + l, fy);
+          ctx.moveTo(fx, fy - l); ctx.lineTo(fx, fy + l);
+          ctx.stroke();
+          ctx.globalAlpha *= 0.45;
+          const l2 = l * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(fx - l2, fy - l2); ctx.lineTo(fx + l2, fy + l2);
+          ctx.moveTo(fx + l2, fy - l2); ctx.lineTo(fx - l2, fy + l2);
+          ctx.stroke();
+        }
+      }
+
+      // 星环微尘
+      for (let i = 0; i < this.motes.length; i++) {
+        const m = this.motes[i];
+        const a = m.a + t * m.sp;
+        const dep = 0.5 + 0.5 * Math.sin(a + 0.4);
+        const mx = cx + Math.cos(a) * S * m.r;
+        const my = cy + Math.sin(a) * S * m.r * 0.74 - S * 0.03;
+        const tw = this.reduce ? 0.6 : 0.3 + 0.7 * Math.abs(Math.sin(t * 1.15 + m.ph));
+        const sz = m.s * (3.0 + dep * 3.0);
+        ctx.globalAlpha = tw * (0.32 + dep * 0.4) * eIn;
+        ctx.drawImage(this.sprite(this.colOf(m.ci, pal, 0)), mx - sz, my - sz, sz * 2, sz * 2);
+      }
+
+      // 拖尾星屑
+      for (let i = this.trail.length - 1; i >= 0; i--) {
+        const q = this.trail[i];
+        q.x += q.vx; q.y += q.vy; q.vy -= 0.006; q.life -= 0.03;
+        if (q.life <= 0) { this.trail.splice(i, 1); continue; }
+        const sz = q.size * (1.2 + q.life * 1.8);
+        ctx.globalAlpha = Math.min(1, q.life * 0.85);
+        ctx.drawImage(this.sprite(this.colOf(q.ci, pal, 0)), q.x - sz, q.y - sz, sz * 2, sz * 2);
+      }
+
+      // 上飘细闪
+      for (let i = this.dust.length - 1; i >= 0; i--) {
+        const q = this.dust[i];
+        q.vy += q.g; q.x += q.vx + Math.sin(t * 1.3 + q.ph) * 0.35; q.y += q.vy; q.life -= q.decay;
+        if (q.life <= 0) { this.dust.splice(i, 1); continue; }
+        const sz = q.size * (0.8 + q.life * 1.6);
+        ctx.globalAlpha = Math.sin(Math.min(1, q.life * 1.25) * Math.PI) * 0.9;
+        ctx.drawImage(this.sprite(this.colOf(q.ci, pal, 0)), q.x - sz, q.y - sz, sz * 2, sz * 2);
+      }
+
+      // 小流星
+      for (let i = this.streaks.length - 1; i >= 0; i--) {
+        const s = this.streaks[i];
+        s.x += s.vx; s.y += s.vy; s.vy += s.g; s.life -= 0.022;
+        if (s.life <= 0) { this.streaks.splice(i, 1); continue; }
+        const tail = 26 + 44 * Math.max(0, s.life);
+        const nl = Math.hypot(s.vx, s.vy) || 1;
+        const gx = s.x - (s.vx / nl) * tail, gy = s.y - (s.vy / nl) * tail;
+        const lg = ctx.createLinearGradient(s.x, s.y, gx, gy);
+        lg.addColorStop(0, '#ffffff');
+        lg.addColorStop(0.4, s.col);
+        lg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = Math.min(1, s.life * 1.15);
+        ctx.strokeStyle = lg; ctx.lineWidth = s.w;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(gx, gy); ctx.stroke();
+        ctx.drawImage(this.sprite(s.col), s.x - s.size, s.y - s.size, s.size * 2, s.size * 2);
+      }
+
+      // 星环 / 心形涟漪
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const g = this.rings[i];
+        const u = (now - g.t0) / g.dur;
+        if (u >= 1) { this.rings.splice(i, 1); continue; }
+        if (u < 0) continue;
+        const eu = 1 - Math.pow(1 - u, 2.2);
+        ctx.globalAlpha = (1 - u) * 0.72;
+        ctx.strokeStyle = g.col;
+        ctx.lineWidth = g.lw * (1 - u * 0.5);
+        if (g.heart) {
+          const sc = g.r0 + (g.r1 - g.r0) * eu;
+          ctx.beginPath();
+          for (let k = 0; k <= 96; k++) {
+            const th = (k / 96) * 6.28318;
+            const hx = Math.pow(Math.sin(th), 3);
+            const hy = (13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th)) / 16;
+            const X = cx + hx * sc, Y = cy - (hy + 0.16) * sc - S * 0.03;
+            if (k === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+          }
+          ctx.closePath(); ctx.stroke();
+        } else {
+          const rr3 = g.r0 + (g.r1 - g.r0) * eu;
+          ctx.beginPath(); ctx.arc(g.x, g.y, rr3, 0, 6.28318); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
     }
   }
 

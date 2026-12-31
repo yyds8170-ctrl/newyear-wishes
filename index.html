@@ -1715,7 +1715,7 @@ textarea.field-ctrl { min-height: 88px; resize: vertical; line-height: 1.65; }
         const r = Math.sqrt(1 - y * y);
         const th = ga * i;
         this.nodes.push({
-          wish: WISHES[i],
+          wish: Object.assign({}, WISHES[i], { text: fmt(WISHES[i].text) }),
           ox: Math.cos(th) * r, oy: y, oz: Math.sin(th) * r,
           sx: 0, sy: 0, sz: 0, scale: 1, hw: 0, hh: 24
         });
